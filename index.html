@@ -1,0 +1,1870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Galactic Wingman - OG Space Invaders Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #04040a;
+            --neon-green: #39ff14;
+            --neon-cyan: #00f0ff;
+            --neon-magenta: #ff2a85;
+            --neon-gold: #ffd700;
+            --neon-red: #ff3333;
+            --dim-gray: #4a5568;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            background-color: var(--bg-dark);
+            color: #fff;
+            font-family: 'Press Start 2P', 'Courier New', monospace;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Main Cabinet Wrapper */
+        #cabinet {
+            position: relative;
+            width: 100%;
+            max-width: 680px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 10px;
+        }
+
+        /* OG Space Invaders Top HUD */
+        #hud-top {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            padding: 8px 6px;
+            background: rgba(10, 12, 22, 0.9);
+            border: 2px solid #1f2937;
+            border-bottom: 2px solid var(--neon-green);
+            border-radius: 6px;
+            text-align: center;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        .hud-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .hud-label {
+            font-size: clamp(7px, 1.8vw, 10px);
+            color: #9ca3af;
+            letter-spacing: 0.5px;
+        }
+
+        .hud-val {
+            font-size: clamp(9px, 2.5vw, 14px);
+            color: #fff;
+            text-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
+        }
+
+        #score-val { color: var(--neon-green); text-shadow: 0 0 8px rgba(57, 255, 20, 0.6); }
+        #hiscore-val { color: var(--neon-magenta); text-shadow: 0 0 8px rgba(255, 42, 133, 0.6); }
+        #wave-val { color: var(--neon-cyan); }
+        #next-life-val { color: var(--neon-gold); }
+
+        /* Active Status Strip (Powerups & Wingman Timer) */
+        #status-strip {
+            width: 100%;
+            min-height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 8px;
+            font-size: clamp(7px, 1.9vw, 10px);
+            flex-shrink: 0;
+            z-index: 10;
+        }
+
+        #wingman-hud-badge {
+            color: #555;
+            transition: all 0.2s ease;
+        }
+
+        #wingman-hud-badge.ready {
+            color: var(--neon-gold);
+            text-shadow: 0 0 8px var(--neon-gold);
+            animation: blink-fast 0.8s infinite alternate;
+        }
+
+        #wingman-hud-badge.active {
+            color: #fff;
+            background: rgba(255, 215, 0, 0.25);
+            border: 1px solid var(--neon-gold);
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-shadow: 0 0 6px var(--neon-gold);
+        }
+
+        #powerup-hud-badge {
+            color: var(--neon-cyan);
+            text-shadow: 0 0 6px rgba(0, 240, 255, 0.5);
+        }
+
+        /* Canvas Viewport */
+        #stage-wrapper {
+            position: relative;
+            flex: 1 1 auto;
+            width: 100%;
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 4px 0;
+            background: #000;
+            border: 2px solid #1e293b;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: inset 0 0 30px rgba(0, 255, 20, 0.06), 0 0 20px rgba(0, 0, 0, 0.8);
+        }
+
+        canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Subtle CRT Scanline Overlay */
+        #crt-scanlines {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0) 50%,
+                rgba(0, 0, 0, 0.22) 50%
+            );
+            background-size: 100% 4px;
+            z-index: 5;
+        }
+
+        /* Overlays (Start / Pause / Game Over) */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(4, 4, 12, 0.92);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 20;
+        }
+
+        .overlay.hidden {
+            display: none;
+        }
+
+        .title-main {
+            font-size: clamp(18px, 5vw, 32px);
+            color: var(--neon-green);
+            text-shadow: 0 0 12px rgba(57, 255, 20, 0.7), 3px 3px 0 #004400;
+            line-height: 1.4;
+            margin-bottom: 12px;
+        }
+
+        .title-sub {
+            font-size: clamp(8px, 2.2vw, 11px);
+            color: var(--neon-gold);
+            margin-bottom: 18px;
+            letter-spacing: 1px;
+        }
+
+        /* Classic Space Invaders Score Advance Table */
+        .score-table {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 10px 0 18px;
+            padding: 12px 18px;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            background: rgba(15, 23, 42, 0.7);
+            font-size: clamp(8px, 2vw, 10px);
+            text-align: left;
+        }
+
+        .score-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+        }
+
+        .swatch {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            margin-right: 8px;
+            vertical-align: middle;
+            border-radius: 2px;
+        }
+
+        .controls-info {
+            font-size: clamp(7px, 1.9vw, 10px);
+            color: #cbd5e1;
+            line-height: 1.8;
+            margin-bottom: 18px;
+            max-width: 480px;
+        }
+
+        .arcade-btn {
+            font-family: inherit;
+            font-size: clamp(11px, 3vw, 15px);
+            padding: 14px 28px;
+            background: linear-gradient(180deg, #16a34a, #15803d);
+            color: #fff;
+            border: 2px solid var(--neon-green);
+            border-radius: 8px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 4px 0 #052e16, 0 0 16px rgba(57, 255, 20, 0.4);
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+
+        .arcade-btn:hover {
+            filter: brightness(1.15);
+        }
+
+        .arcade-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #052e16;
+        }
+
+        /* Bottom Control Deck (Keyboard Footer on PC, Full Tactile Deck on Touch) */
+        #control-deck {
+            width: 100%;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px 2px 2px;
+            z-index: 15;
+        }
+
+        /* Desktop Keyboard Hint Bar */
+        #pc-footer {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 9px;
+            color: #94a3b8;
+            padding: 6px 10px;
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid #1e293b;
+            border-radius: 6px;
+        }
+
+        .keycap {
+            display: inline-block;
+            padding: 2px 6px;
+            border: 1px solid #475569;
+            border-radius: 4px;
+            background: #0f172a;
+            color: #e2e8f0;
+            margin: 0 2px;
+        }
+
+        /* Touch Controls Deck (Hidden on pure desktop unless touch detected or narrow screen) */
+        #touch-deck {
+            display: none;
+            width: 100%;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .touch-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .t-btn {
+            font-family: inherit;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            border: 2px solid #334155;
+            background: linear-gradient(180deg, #1e293b, #0f172a);
+            color: #e2e8f0;
+            font-size: 16px;
+            height: 58px;
+            min-width: 58px;
+            padding: 0 12px;
+            box-shadow: 0 4px 0 #020617;
+            touch-action: manipulation;
+            cursor: pointer;
+        }
+
+        .t-btn:active, .t-btn.pressed {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #020617;
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+        }
+
+        /* Fire Button */
+        #btn-fire {
+            min-width: 72px;
+            border-color: #991b1b;
+            background: linear-gradient(180deg, #dc2626, #7f1d1d);
+            color: #fff;
+            font-size: 10px;
+        }
+
+        #btn-fire:active, #btn-fire.pressed {
+            border-color: #fca5a5;
+            box-shadow: 0 1px 0 #450a0a, 0 0 14px rgba(239, 68, 68, 0.7);
+        }
+
+        /* SPECIAL GOLD LIFE WINGMAN TOUCH BUTTON */
+        #btn-wingman-touch {
+            min-width: 96px;
+            height: 58px;
+            border-radius: 12px;
+            border: 2px solid #444;
+            background: linear-gradient(180deg, #1f1f24, #111116);
+            color: #666;
+            font-size: 8px;
+            line-height: 1.4;
+            text-align: center;
+            transition: all 0.2s ease;
+        }
+
+        #btn-wingman-touch.ready {
+            border-color: #fff3a1;
+            background: linear-gradient(180deg, #ffd700, #b8860b);
+            color: #111;
+            font-weight: bold;
+            box-shadow: 0 4px 0 #713f12, 0 0 18px rgba(255, 215, 0, 0.85);
+            animation: gold-pulse 1.1s infinite;
+        }
+
+        #btn-wingman-touch.active-state {
+            border-color: var(--neon-gold);
+            background: rgba(255, 215, 0, 0.2);
+            color: var(--neon-gold);
+            box-shadow: 0 0 12px rgba(255, 215, 0, 0.5);
+        }
+
+        /* Desktop Quick-Trigger Button (Secondary) */
+        #btn-wingman-pc {
+            font-family: inherit;
+            font-size: 8px;
+            padding: 5px 10px;
+            border-radius: 5px;
+            border: 1px solid #444;
+            background: #111;
+            color: #666;
+            cursor: pointer;
+        }
+
+        #btn-wingman-pc.ready {
+            border-color: var(--neon-gold);
+            background: rgba(255, 215, 0, 0.2);
+            color: var(--neon-gold);
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+            animation: blink-fast 0.8s infinite alternate;
+        }
+
+        @keyframes gold-pulse {
+            0% { transform: scale(1); box-shadow: 0 4px 0 #713f12, 0 0 12px rgba(255, 215, 0, 0.7); }
+            50% { transform: scale(1.04); box-shadow: 0 4px 0 #713f12, 0 0 26px rgba(255, 215, 0, 1); }
+            100% { transform: scale(1); box-shadow: 0 4px 0 #713f12, 0 0 12px rgba(255, 215, 0, 0.7); }
+        }
+
+        @keyframes blink-fast {
+            0% { opacity: 1; }
+            100% { opacity: 0.55; }
+        }
+
+        /* Responsive switch: Show touch deck on touch devices or narrow screens */
+        body.touch-mode #pc-footer { display: none; }
+        body.touch-mode #touch-deck { display: flex; }
+
+        @media (max-width: 640px) {
+            #cabinet { padding: 4px 6px; }
+            #pc-footer { display: none; }
+            #touch-deck { display: flex; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="cabinet">
+    <!-- Classic OG Space Invaders Top HUD -->
+    <header id="hud-top">
+        <div class="hud-item">
+            <span class="hud-label">SCORE&lt;1&gt;</span>
+            <span class="hud-val" id="score-val">00000</span>
+        </div>
+        <div class="hud-item">
+            <span class="hud-label">HI-SCORE</span>
+            <span class="hud-val" id="hiscore-val">00000</span>
+        </div>
+        <div class="hud-item">
+            <span class="hud-label">WAVE</span>
+            <span class="hud-val" id="wave-val">01</span>
+        </div>
+        <div class="hud-item">
+            <span class="hud-label">NEXT 1UP</span>
+            <span class="hud-val" id="next-life-val">50,000</span>
+        </div>
+    </header>
+
+    <!-- Status Strip for Gold Wingman & Active Power-ups -->
+    <div id="status-strip">
+        <div id="wingman-hud-badge">GOLD WINGMAN: 0</div>
+        <div id="powerup-hud-badge"></div>
+    </div>
+
+    <!-- Main Arcade Playfield -->
+    <main id="stage-wrapper">
+        <canvas id="gameCanvas" width="600" height="720"></canvas>
+        <div id="crt-scanlines"></div>
+
+        <!-- Start Screen Overlay -->
+        <div id="start-overlay" class="overlay">
+            <div class="title-main">GALACTIC<br>WINGMAN</div>
+            <div class="title-sub">OG SPACE INVADERS EDITION</div>
+
+            <div class="score-table">
+                <div class="score-row">
+                    <span><span class="swatch" style="background:#ffd700"></span>GOLD UFO</span>
+                    <span style="color:#ffd700">1500 + WINGMAN</span>
+                </div>
+                <div class="score-row">
+                    <span><span class="swatch" style="background:#ff3333"></span>MYSTERY UFO</span>
+                    <span>500 - 1500 PTS</span>
+                </div>
+                <div class="score-row">
+                    <span><span class="swatch" style="background:#ff2a85"></span>SQUID (TOP)</span>
+                    <span>300 PTS</span>
+                </div>
+                <div class="score-row">
+                    <span><span class="swatch" style="background:#00f0ff"></span>CRAB (MID)</span>
+                    <span>200 PTS</span>
+                </div>
+                <div class="score-row">
+                    <span><span class="swatch" style="background:#39ff14"></span>OCTOPUS (LOW)</span>
+                    <span>100 PTS</span>
+                </div>
+            </div>
+
+            <div class="controls-info">
+                <div style="color:#ffd700; margin-bottom:6px;">EXTRA LIFE EVERY 50,000 POINTS</div>
+                <div>PC: &larr;/&rarr; or A/D MOVE &bull; SPACE FIRE &bull; SHIFT GOLD WINGMAN</div>
+                <div>TOUCH: DRAG OR BUTTONS &bull; TAP GOLD BUTTON FOR WINGMAN</div>
+            </div>
+
+            <button class="arcade-btn" id="btn-start">INSERT COIN / START</button>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="pause-overlay" class="overlay hidden">
+            <div class="title-main" style="color:var(--neon-cyan)">PAUSED</div>
+            <button class="arcade-btn" id="btn-resume">RESUME</button>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="gameover-overlay" class="overlay hidden">
+            <div class="title-main" style="color:var(--neon-red)">GAME OVER</div>
+            <div class="title-sub" id="gameover-reason">EARTH DEFENSES BREACHED</div>
+            <div class="controls-info" style="font-size:12px;">
+                FINAL SCORE: <span id="final-score" style="color:var(--neon-green)">0</span><br>
+                WAVE REACHED: <span id="final-wave" style="color:var(--neon-cyan)">1</span>
+            </div>
+            <button class="arcade-btn" id="btn-restart">PLAY AGAIN</button>
+        </div>
+    </main>
+
+    <!-- Control Deck: Keyboard First, Touchscreen Second -->
+    <footer id="control-deck">
+        <!-- Desktop Keyboard Footer -->
+        <div id="pc-footer">
+            <div>
+                <span class="keycap">&larr;</span><span class="keycap">&rarr;</span> / <span class="keycap">A</span><span class="keycap">D</span> MOVE
+                &nbsp;|&nbsp; <span class="keycap">SPACE</span> FIRE
+                &nbsp;|&nbsp; <span class="keycap">SHIFT</span> WINGMAN
+                &nbsp;|&nbsp; <span class="keycap">P</span> PAUSE
+            </div>
+            <button id="btn-wingman-pc" title="Press SHIFT or Click to launch Gold Wingman">WINGMAN [SHIFT]</button>
+        </div>
+
+        <!-- Touchscreen Arcade Deck -->
+        <div id="touch-deck">
+            <div class="touch-group">
+                <button class="t-btn" id="btn-left" aria-label="Move Left">&#9664;</button>
+                <button class="t-btn" id="btn-right" aria-label="Move Right">&#9654;</button>
+            </div>
+
+            <!-- Dedicated Secret Gold Life Wingman Touchscreen Trigger -->
+            <button class="t-btn" id="btn-wingman-touch" aria-label="Launch Secret Gold Life Wingman">
+                ★ GOLD<br>WINGMAN (0)
+            </button>
+
+            <div class="touch-group">
+                <button class="t-btn" id="btn-fire" aria-label="Fire Laser">FIRE</button>
+            </div>
+        </div>
+    </footer>
+</div>
+
+<script>
+/**
+ * GALACTIC WINGMAN - OG SPACE INVADERS EDITION
+ * Ground-up rebuild preserving all established checkpoints:
+ * 1. Authentic OG Space Invaders formation marching, accelerating 4-note bassline, destructible bunkers, Mystery UFOs.
+ * 2. Extra Life strictly every 50,000 points (hardcore accrual).
+ * 3. Secret Gold Life Wingman (earned from Gold/Mystery UFOs or power-up drops) with flanking fire & hit-shield.
+ * 4. Keyboard-first controls (Arrows/WASD, Space, Shift) + Dedicated Touchscreen Controls & Gold Wingman Button.
+ */
+
+// --- Logical Playfield Constants (Crisp 5:6 Classic Arcade Aspect Ratio) ---
+const LOGICAL_W = 600;
+const LOGICAL_H = 720;
+const GROUND_Y = 668;
+const PLAYER_Y = 636;
+const EXTRA_LIFE_STEP = 50000; // Locked checkpoint: 50,000 pts per extra life
+
+// --- DOM Elements ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const stageWrapper = document.getElementById('stage-wrapper');
+
+const scoreValEl = document.getElementById('score-val');
+const hiScoreValEl = document.getElementById('hiscore-val');
+const waveValEl = document.getElementById('wave-val');
+const nextLifeValEl = document.getElementById('next-life-val');
+const wingmanHudBadge = document.getElementById('wingman-hud-badge');
+const powerupHudBadge = document.getElementById('powerup-hud-badge');
+
+const startOverlay = document.getElementById('start-overlay');
+const pauseOverlay = document.getElementById('pause-overlay');
+const gameoverOverlay = document.getElementById('gameover-overlay');
+const finalScoreEl = document.getElementById('final-score');
+const finalWaveEl = document.getElementById('final-wave');
+const gameoverReasonEl = document.getElementById('gameover-reason');
+
+const btnWingmanTouch = document.getElementById('btn-wingman-touch');
+const btnWingmanPC = document.getElementById('btn-wingman-pc');
+const btnLeft = document.getElementById('btn-left');
+const btnRight = document.getElementById('btn-right');
+const btnFire = document.getElementById('btn-fire');
+
+// Detect touch capability
+const isTouchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+if (isTouchCapable) {
+    document.body.classList.add('touch-mode');
+}
+
+// --- Responsive Canvas Scaling ---
+function resizeCanvasDisplay() {
+    const rect = stageWrapper.getBoundingClientRect();
+    const scale = Math.min(rect.width / LOGICAL_W, rect.height / LOGICAL_H);
+    canvas.style.width = `${Math.floor(LOGICAL_W * scale)}px`;
+    canvas.style.height = `${Math.floor(LOGICAL_H * scale)}px`;
+}
+window.addEventListener('resize', resizeCanvasDisplay);
+
+// --- Web Audio API Synthesizer (OG Space Invaders Sound Engine) ---
+const AudioEngine = (() => {
+    let ctxAudio = null;
+    const bassNotes = [98.00, 87.31, 82.41, 73.42]; // Classic G2, F2, E2, D2 descending march
+    let bassIndex = 0;
+
+    function ensureCtx() {
+        if (!ctxAudio) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) ctxAudio = new AC();
+        }
+        if (ctxAudio && ctxAudio.state === 'suspended') {
+            ctxAudio.resume().catch(() => {});
+        }
+        return ctxAudio;
+    }
+
+    function playTone(freq, endFreq, duration, type = 'square', vol = 0.08) {
+        const ac = ensureCtx();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+    }
+
+    return {
+        init: ensureCtx,
+        marchStep() {
+            playTone(bassNotes[bassIndex], bassNotes[bassIndex] * 0.85, 0.08, 'triangle', 0.14);
+            bassIndex = (bassIndex + 1) % bassNotes.length;
+        },
+        shoot() {
+            playTone(920, 180, 0.09, 'square', 0.06);
+        },
+        wingmanShoot() {
+            playTone(1240, 420, 0.07, 'triangle', 0.05);
+        },
+        invaderDie() {
+            playTone(260, 45, 0.14, 'sawtooth', 0.09);
+        },
+        playerDie() {
+            playTone(220, 30, 0.55, 'sawtooth', 0.14);
+        },
+        ufoPulse() {
+            playTone(520, 740, 0.12, 'sine', 0.05);
+        },
+        ufoDie() {
+            playTone(880, 110, 0.35, 'sawtooth', 0.11);
+        },
+        powerup() {
+            const ac = ensureCtx();
+            if (!ac) return;
+            [523, 659, 784, 1046].forEach((f, i) => {
+                setTimeout(() => playTone(f, f * 1.02, 0.08, 'square', 0.07), i * 55);
+            });
+        },
+        wingmanLaunch() {
+            const ac = ensureCtx();
+            if (!ac) return;
+            [440, 554, 659, 880, 1108].forEach((f, i) => {
+                setTimeout(() => playTone(f, f * 1.05, 0.12, 'triangle', 0.1), i * 65);
+            });
+        },
+        extraLife() {
+            const ac = ensureCtx();
+            if (!ac) return;
+            [523, 659, 784, 1046, 784, 1046].forEach((f, i) => {
+                setTimeout(() => playTone(f, f, 0.11, 'square', 0.1), i * 80);
+            });
+        },
+        shieldBlock() {
+            playTone(620, 280, 0.18, 'sine', 0.1);
+        }
+    };
+})();
+
+// --- Authentic 8-bit Pixel Art Sprites (2-Frame Invaders) ---
+const SPRITES = {
+    // Row 0: Squid (8x8) - 300 pts
+    squid: [
+        [
+            '00011000',
+            '00111100',
+            '01111110',
+            '11011011',
+            '11111111',
+            '00100100',
+            '01011010',
+            '10100101'
+        ],
+        [
+            '00011000',
+            '00111100',
+            '01111110',
+            '11011011',
+            '11111111',
+            '01011010',
+            '10000001',
+            '01000010'
+        ]
+    ],
+    // Rows 1-2: Crab (11x8) - 200 pts
+    crab: [
+        [
+            '00100000100',
+            '00010001000',
+            '00111111100',
+            '01101110110',
+            '11111111111',
+            '10111111101',
+            '10100000101',
+            '00011011000'
+        ],
+        [
+            '00100000100',
+            '10010001001',
+            '10111111101',
+            '11101110111',
+            '11111111111',
+            '01111111110',
+            '00100000100',
+            '01000000010'
+        ]
+    ],
+    // Rows 3-4: Octopus (12x8) - 100 pts
+    octopus: [
+        [
+            '000011110000',
+            '011111111110',
+            '111111111111',
+            '111001100111',
+            '111111111111',
+            '000110011000',
+            '001101101100',
+            '110000000011'
+        ],
+        [
+            '000011110000',
+            '011111111110',
+            '111111111111',
+            '111001100111',
+            '111111111111',
+            '001110011100',
+            '011001100110',
+            '001100001100'
+        ]
+    ],
+    // Mystery UFO (16x7)
+    ufo: [
+        '0000011111100000',
+        '0001111111111000',
+        '0011111111111100',
+        '0110110110110110',
+        '1111111111111111',
+        '0011100110011100',
+        '0001000000001000'
+    ],
+    // Classic OG Laser Cannon (13x8)
+    player: [
+        '0000001000000',
+        '0000011100000',
+        '0000011100000',
+        '0111111111110',
+        '1111111111111',
+        '1111111111111',
+        '1111111111111',
+        '1111111111111'
+    ],
+    // Secret Gold Life Wingman Escort (9x7)
+    wingman: [
+        '000010000',
+        '000111000',
+        '001111100',
+        '011010110',
+        '111111111',
+        '101111101',
+        '100101001'
+    ]
+};
+
+function drawBitmap(bitmap, cx, cy, pixelSize, color) {
+    const rows = bitmap.length;
+    const cols = bitmap[0].length;
+    const startX = Math.round(cx - (cols * pixelSize) / 2);
+    const startY = Math.round(cy - (rows * pixelSize) / 2);
+    ctx.fillStyle = color;
+    for (let r = 0; r < rows; r++) {
+        const line = bitmap[r];
+        for (let c = 0; c < cols; c++) {
+            if (line[c] === '1') {
+                ctx.fillRect(startX + c * pixelSize, startY + r * pixelSize, pixelSize, pixelSize);
+            }
+        }
+    }
+}
+
+// --- Game State ---
+let highScore = 0;
+try {
+    highScore = parseInt(localStorage.getItem('gw_og_hiscore') || '0', 10) || 0;
+} catch (e) { highScore = 0; }
+
+const state = {
+    mode: 'start', // 'start' | 'playing' | 'paused' | 'waveclear' | 'gameover'
+    score: 0,
+    lives: 3,
+    wave: 1,
+    nextLifeScore: EXTRA_LIFE_STEP,
+    killsThisWave: 0,
+    totalKills: 0,
+    waveClearTimer: 0,
+    lastTime: 0,
+    screenShake: 0
+};
+
+// --- Player & Secret Gold Life Wingman ---
+const player = {
+    x: LOGICAL_W / 2,
+    y: PLAYER_Y,
+    w: 39,
+    h: 24,
+    speed: 310,
+    fireCooldown: 0,
+    respawnTimer: 0,
+    invulnTimer: 0,
+    rapidTimer: 0,
+    spreadTimer: 0,
+    wingmanStock: 0,      // Stored Gold Life Wingmen ready to launch
+    wingman: null         // Active Gold Life Wingman object
+};
+
+// --- Entities ---
+let invaders = [];
+let formation = {
+    dir: 1,
+    stepTimer: 0,
+    stepInterval: 0.65,
+    animFrame: 0,
+    enemyFireTimer: 1.0
+};
+
+let bunkers = [];
+let playerBullets = [];
+let enemyBullets = [];
+let powerups = [];
+let particles = [];
+let floatTexts = [];
+let stars = [];
+let ufo = null;
+let ufoSpawnTimer = 14;
+let ufoSoundTimer = 0;
+
+// --- Input State (Keyboard First, Touchscreen Second) ---
+const keys = {
+    left: false,
+    right: false,
+    fire: false
+};
+
+const touchState = {
+    left: false,
+    right: false,
+    fire: false,
+    dragging: false,
+    dragX: null
+};
+
+// --- Bunker Builder (4 Classic Eroding Pixel Shields) ---
+function createBunkers() {
+    bunkers = [];
+    const blockSize = 4;
+    const cols = 16;
+    const rows = 11;
+    const bunkerY = 556;
+    const spacing = LOGICAL_W / 5;
+
+    for (let i = 0; i < 4; i++) {
+        const bx = Math.round(spacing * (i + 1) - (cols * blockSize) / 2);
+        const grid = [];
+        for (let r = 0; r < rows; r++) {
+            const row = [];
+            for (let c = 0; c < cols; c++) {
+                // Classic Space Invaders arch cutout
+                let solid = true;
+                if (r === 0 && (c < 3 || c > cols - 4)) solid = false;
+                if (r === 1 && (c < 2 || c > cols - 3)) solid = false;
+                if (r === 2 && (c < 1 || c > cols - 2)) solid = false;
+                if (r >= 7 && c >= 4 && c <= cols - 5) solid = false;
+                if (r === 6 && c >= 5 && c <= cols - 6) solid = false;
+                row.push(solid ? 1 : 0);
+            }
+            grid.push(row);
+        }
+        bunkers.push({ x: bx, y: bunkerY, cols, rows, blockSize, grid });
+    }
+}
+
+function erodeBunker(bunker, hitX, hitY, radius = 9) {
+    let hitAny = false;
+    for (let r = 0; r < bunker.rows; r++) {
+        for (let c = 0; c < bunker.cols; c++) {
+            if (bunker.grid[r][c] === 1) {
+                const cx = bunker.x + c * bunker.blockSize + bunker.blockSize / 2;
+                const cy = bunker.y + r * bunker.blockSize + bunker.blockSize / 2;
+                const dist = Math.hypot(cx - hitX, cy - hitY);
+                if (dist <= radius) {
+                    bunker.grid[r][c] = 0;
+                    hitAny = true;
+                }
+            }
+        }
+    }
+    return hitAny;
+}
+
+function checkBulletVsBunkers(bx, by, radius = 8) {
+    for (const b of bunkers) {
+        const bw = b.cols * b.blockSize;
+        const bh = b.rows * b.blockSize;
+        if (bx >= b.x - 4 && bx <= b.x + bw + 4 && by >= b.y - 4 && by <= b.y + bh + 4) {
+            // Check exact solid cell hit first
+            const c = Math.floor((bx - b.x) / b.blockSize);
+            const r = Math.floor((by - b.y) / b.blockSize);
+            if (r >= 0 && r < b.rows && c >= 0 && c < b.cols && b.grid[r][c] === 1) {
+                erodeBunker(b, bx, by, radius);
+                spawnParticles(bx, by, '#39ff14', 6);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// --- Wave / Invader Formation Builder ---
+function spawnWave(waveNum) {
+    invaders = [];
+    playerBullets = [];
+    enemyBullets = [];
+    powerups = [];
+    ufo = null;
+    ufoSpawnTimer = Math.max(9, 15 - waveNum * 0.5);
+
+    const rows = 5;
+    const cols = 11;
+    const cellW = 42;
+    const cellH = 38;
+    const startX = (LOGICAL_W - (cols - 1) * cellW) / 2;
+    // Each wave starts slightly lower (capped so it stays fair)
+    const startY = Math.min(190, 96 + (waveNum - 1) * 14);
+
+    for (let r = 0; r < rows; r++) {
+        let type = 'octopus';
+        let color = '#39ff14';
+        let points = 100;
+        if (r === 0) { type = 'squid'; color = '#ff2a85'; points = 300; }
+        else if (r <= 2) { type = 'crab'; color = '#00f0ff'; points = 200; }
+
+        for (let c = 0; c < cols; c++) {
+            invaders.push({
+                row: r,
+                col: c,
+                x: startX + c * cellW,
+                y: startY + r * cellH,
+                w: 32,
+                h: 24,
+                type,
+                color,
+                points,
+                alive: true
+            });
+        }
+    }
+
+    formation.dir = 1;
+    formation.animFrame = 0;
+    formation.stepTimer = 0;
+    formation.enemyFireTimer = Math.max(0.45, 1.15 - waveNum * 0.08);
+    state.killsThisWave = 0;
+}
+
+// --- Visual FX Helpers ---
+function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 170;
+        particles.push({
+            x, y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd,
+            life: 0.25 + Math.random() * 0.35,
+            maxLife: 0.6,
+            size: 2 + Math.floor(Math.random() * 3),
+            color
+        });
+    }
+}
+
+function addFloatText(x, y, text, color = '#fff', size = 12) {
+    floatTexts.push({ x, y, text, color, size, life: 1.1 });
+}
+
+// --- Scoring & Hardcore 50,000-Point Extra Life Check ---
+function addScore(pts, popupX = null, popupY = null, popupColor = '#fff') {
+    state.score += pts;
+    if (state.score > highScore) {
+        highScore = state.score;
+        try { localStorage.setItem('gw_og_hiscore', String(highScore)); } catch (e) {}
+    }
+
+    if (popupX !== null && popupY !== null) {
+        addFloatText(popupX, popupY, `+${pts}`, popupColor, 10);
+    }
+
+    // Strict 50,000-point Extra Life Accrual
+    while (state.score >= state.nextLifeScore) {
+        state.lives++;
+        state.nextLifeScore += EXTRA_LIFE_STEP;
+        AudioEngine.extraLife();
+        addFloatText(LOGICAL_W / 2, PLAYER_Y - 60, '1UP! +1 LIFE', '#ffd700', 16);
+        spawnParticles(player.x, player.y, '#ffd700', 22);
+    }
+
+    updateHUD();
+}
+
+// --- Secret Gold Life Wingman Activation (Shared by SHIFT & Touch Button) ---
+function launchGoldWingman() {
+    if (state.mode !== 'playing') return;
+    if (player.respawnTimer > 0) return;
+    if (player.wingmanStock <= 0 || player.wingman !== null) return;
+
+    player.wingmanStock--;
+    player.wingman = {
+        x: player.x + 48,
+        y: player.y - 16,
+        side: 1,
+        timer: 15.0,       // 15 seconds of golden escort firepower
+        maxTimer: 15.0,
+        shieldHits: 1,     // Secret Gold Life protection: absorbs 1 fatal hit!
+        fireTimer: 0,
+        bobPhase: 0
+    };
+
+    AudioEngine.wingmanLaunch();
+    spawnParticles(player.x, player.y - 10, '#ffd700', 28);
+    addFloatText(player.x, player.y - 44, 'GOLD WINGMAN LAUNCHED!', '#ffd700', 11);
+    updateHUD();
+}
+
+// --- Power-Up Spawning ---
+function spawnPowerUp(x, y, forcedType = null) {
+    let type = forcedType;
+    if (!type) {
+        const r = Math.random();
+        if (r < 0.30) type = 'wingman';
+        else if (r < 0.58) type = 'rapid';
+        else if (r < 0.84) type = 'spread';
+        else type = 'bunker';
+    }
+    const meta = {
+        wingman: { label: 'W', color: '#ffd700', name: 'GOLD WINGMAN READY!' },
+        rapid:   { label: 'R', color: '#00f0ff', name: 'RAPID LASER!' },
+        spread:  { label: 'S', color: '#ff2a85', name: 'TRIPLE SPREAD!' },
+        bunker:  { label: 'B', color: '#39ff14', name: 'BUNKERS REPAIRED!' }
+    }[type];
+
+    powerups.push({
+        x, y,
+        vy: 125,
+        type,
+        label: meta.label,
+        color: meta.color,
+        name: meta.name
+    });
+}
+
+// --- Player Shooting ---
+function firePlayerWeapon() {
+    const baseCooldown = player.rapidTimer > 0 ? 0.14 : 0.28;
+    // Classic Space Invaders feel: crisp laser cap unless powered up
+    const maxShots = (player.rapidTimer > 0 || player.spreadTimer > 0) ? 10 : 3;
+    const ownBullets = playerBullets.filter(b => !b.fromWingman).length;
+    if (player.fireCooldown > 0 || ownBullets >= maxShots) return;
+
+    player.fireCooldown = baseCooldown;
+    AudioEngine.shoot();
+
+    if (player.spreadTimer > 0) {
+        playerBullets.push({ x: player.x, y: player.y - 16, vx: 0, vy: -580, color: '#00f0ff', fromWingman: false });
+        playerBullets.push({ x: player.x - 6, y: player.y - 14, vx: -95, vy: -560, color: '#ff2a85', fromWingman: false });
+        playerBullets.push({ x: player.x + 6, y: player.y - 14, vx: 95, vy: -560, color: '#ff2a85', fromWingman: false });
+    } else {
+        playerBullets.push({ x: player.x, y: player.y - 16, vx: 0, vy: -580, color: '#39ff14', fromWingman: false });
+    }
+}
+
+// --- Player Hit Handling (With Gold Wingman Life Shield) ---
+function damagePlayer() {
+    if (player.respawnTimer > 0 || player.invulnTimer > 0) return;
+
+    // Secret Gold Life Wingman absorbs a fatal hit if its Gold Shield is intact!
+    if (player.wingman && player.wingman.shieldHits > 0) {
+        player.wingman.shieldHits--;
+        player.invulnTimer = 1.5;
+        state.screenShake = 0.25;
+        AudioEngine.shieldBlock();
+        spawnParticles(player.x, player.y, '#ffd700', 20);
+        addFloatText(player.x, player.y - 36, 'GOLD SHIELD SAVED YOU!', '#ffd700', 10);
+        updateHUD();
+        return;
+    }
+
+    // Standard Life Loss
+    state.lives--;
+    player.rapidTimer = 0;
+    player.spreadTimer = 0;
+    player.wingman = null;
+    state.screenShake = 0.4;
+    AudioEngine.playerDie();
+    spawnParticles(player.x, player.y, '#39ff14', 32);
+    updateHUD();
+
+    if (state.lives <= 0) {
+        triggerGameOver('ALL SHIPS DESTROYED');
+    } else {
+        player.respawnTimer = 1.4;
+    }
+}
+
+function triggerGameOver(reason) {
+    state.mode = 'gameover';
+    finalScoreEl.textContent = state.score.toLocaleString();
+    finalWaveEl.textContent = state.wave;
+    gameoverReasonEl.textContent = reason;
+    gameoverOverlay.classList.remove('hidden');
+}
+
+// --- HUD Sync ---
+function updateHUD() {
+    scoreValEl.textContent = String(state.score).padStart(5, '0');
+    hiScoreValEl.textContent = String(highScore).padStart(5, '0');
+    waveValEl.textContent = String(state.wave).padStart(2, '0');
+    nextLifeValEl.textContent = state.nextLifeScore.toLocaleString();
+
+    // Gold Wingman HUD Badge & Buttons
+    if (player.wingman) {
+        const secs = Math.ceil(player.wingman.timer);
+        const shieldTxt = player.wingman.shieldHits > 0 ? ' [SHIELD]' : '';
+        wingmanHudBadge.textContent = `★ GOLD WINGMAN: ${secs}s${shieldTxt}`;
+        wingmanHudBadge.className = 'active';
+
+        btnWingmanTouch.innerHTML = `★ ACTIVE<br>${secs}s`;
+        btnWingmanTouch.classList.remove('ready');
+        btnWingmanTouch.classList.add('active-state');
+
+        btnWingmanPC.textContent = `ACTIVE (${secs}s)`;
+        btnWingmanPC.classList.remove('ready');
+    } else if (player.wingmanStock > 0) {
+        wingmanHudBadge.textContent = `★ GOLD WINGMAN READY (${player.wingmanStock}) [SHIFT]`;
+        wingmanHudBadge.className = 'ready';
+
+        btnWingmanTouch.innerHTML = `★ LAUNCH<br>WINGMAN (${player.wingmanStock})`;
+        btnWingmanTouch.classList.add('ready');
+        btnWingmanTouch.classList.remove('active-state');
+
+        btnWingmanPC.textContent = `LAUNCH WINGMAN (${player.wingmanStock})`;
+        btnWingmanPC.classList.add('ready');
+    } else {
+        wingmanHudBadge.textContent = 'GOLD WINGMAN: 0';
+        wingmanHudBadge.className = '';
+
+        btnWingmanTouch.innerHTML = `★ GOLD<br>WINGMAN (0)`;
+        btnWingmanTouch.classList.remove('ready', 'active-state');
+
+        btnWingmanPC.textContent = 'WINGMAN [SHIFT]';
+        btnWingmanPC.classList.remove('ready');
+    }
+
+    // Active temporary power-up readout
+    const buffs = [];
+    if (player.rapidTimer > 0) buffs.push(`RAPID ${Math.ceil(player.rapidTimer)}s`);
+    if (player.spreadTimer > 0) buffs.push(`SPREAD ${Math.ceil(player.spreadTimer)}s`);
+    powerupHudBadge.textContent = buffs.join(' | ');
+}
+
+// --- Start / Reset Game ---
+function startNewGame() {
+    AudioEngine.init();
+    state.mode = 'playing';
+    state.score = 0;
+    state.lives = 3;
+    state.wave = 1;
+    state.nextLifeScore = EXTRA_LIFE_STEP;
+    state.totalKills = 0;
+    state.screenShake = 0;
+
+    player.x = LOGICAL_W / 2;
+    player.y = PLAYER_Y;
+    player.fireCooldown = 0;
+    player.respawnTimer = 0;
+    player.invulnTimer = 1.5;
+    player.rapidTimer = 0;
+    player.spreadTimer = 0;
+    player.wingmanStock = 0;
+    player.wingman = null;
+
+    particles = [];
+    floatTexts = [];
+    stars = Array.from({ length: 65 }, () => ({
+        x: Math.random() * LOGICAL_W,
+        y: Math.random() * GROUND_Y,
+        size: Math.random() < 0.7 ? 1.5 : 2.5,
+        alpha: 0.25 + Math.random() * 0.55
+    }));
+
+    createBunkers();
+    spawnWave(1);
+    updateHUD();
+
+    startOverlay.classList.add('hidden');
+    pauseOverlay.classList.add('hidden');
+    gameoverOverlay.classList.add('hidden');
+}
+
+// --- Main Update Step ---
+function update(dt) {
+    if (state.mode === 'waveclear') {
+        state.waveClearTimer -= dt;
+        updateParticlesAndText(dt);
+        if (state.waveClearTimer <= 0) {
+            state.wave++;
+            state.mode = 'playing';
+            spawnWave(state.wave);
+            updateHUD();
+        }
+        return;
+    }
+
+    if (state.mode !== 'playing') return;
+
+    if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt);
+
+    // 1. Player Movement & Firing (Keyboard First, Touchscreen Second)
+    if (player.respawnTimer > 0) {
+        player.respawnTimer -= dt;
+        if (player.respawnTimer <= 0) {
+            player.x = LOGICAL_W / 2;
+            player.invulnTimer = 2.0;
+        }
+    } else {
+        if (player.invulnTimer > 0) player.invulnTimer -= dt;
+        if (player.fireCooldown > 0) player.fireCooldown -= dt;
+
+        let hudNeedsRefresh = false;
+        if (player.rapidTimer > 0) {
+            player.rapidTimer = Math.max(0, player.rapidTimer - dt);
+            hudNeedsRefresh = true;
+        }
+        if (player.spreadTimer > 0) {
+            player.spreadTimer = Math.max(0, player.spreadTimer - dt);
+            hudNeedsRefresh = true;
+        }
+
+        // Keyboard priority
+        let moveDir = 0;
+        if (keys.left) moveDir -= 1;
+        if (keys.right) moveDir += 1;
+
+        if (moveDir !== 0) {
+            player.x += moveDir * player.speed * dt;
+            touchState.dragging = false; // Keyboard overrides touch drag
+        } else {
+            // Touchscreen secondary controls
+            if (touchState.left) player.x -= player.speed * dt;
+            if (touchState.right) player.x += player.speed * dt;
+            if (touchState.dragging && touchState.dragX !== null) {
+                player.x += (touchState.dragX - player.x) * Math.min(1, dt * 18);
+            }
+        }
+
+        player.x = Math.max(26, Math.min(LOGICAL_W - 26, player.x));
+
+        // Shooting
+        if (keys.fire || touchState.fire || touchState.dragging) {
+            firePlayerWeapon();
+        }
+
+        // Active Secret Gold Life Wingman Update
+        if (player.wingman) {
+            const wm = player.wingman;
+            wm.timer -= dt;
+            wm.bobPhase += dt * 4.5;
+            hudNeedsRefresh = true;
+
+            // Smoothly flank the player on whichever side has more room
+            const targetSide = player.x > LOGICAL_W * 0.72 ? -1 : 1;
+            const targetX = player.x + targetSide * 48;
+            const targetY = player.y - 16 + Math.sin(wm.bobPhase) * 6;
+            wm.x += (targetX - wm.x) * Math.min(1, dt * 10);
+            wm.y += (targetY - wm.y) * Math.min(1, dt * 10);
+
+            // Wingman rapid golden twin lasers
+            wm.fireTimer -= dt;
+            if (wm.fireTimer <= 0) {
+                wm.fireTimer = 0.24;
+                AudioEngine.wingmanShoot();
+                playerBullets.push({ x: wm.x - 5, y: wm.y - 12, vx: 0, vy: -640, color: '#ffd700', fromWingman: true });
+                playerBullets.push({ x: wm.x + 5, y: wm.y - 12, vx: 0, vy: -640, color: '#ffd700', fromWingman: true });
+            }
+
+            if (wm.timer <= 0) {
+                spawnParticles(wm.x, wm.y, '#ffd700', 14);
+                player.wingman = null;
+            }
+        }
+
+        if (hudNeedsRefresh) updateHUD();
+    }
+
+    // 2. Classic Space Invaders Formation Marching (Accelerates as fewer remain!)
+    const aliveInvaders = invaders.filter(inv => inv.alive);
+    if (aliveInvaders.length === 0) {
+        // Wave Cleared!
+        const bonus = state.wave * 1000;
+        addScore(bonus, LOGICAL_W / 2, LOGICAL_H / 2 - 20, '#39ff14');
+        addFloatText(LOGICAL_W / 2, LOGICAL_H / 2 - 50, `WAVE ${state.wave} CLEARED!`, '#00f0ff', 16);
+        AudioEngine.powerup();
+        state.mode = 'waveclear';
+        state.waveClearTimer = 2.0;
+        return;
+    }
+
+    // Speed curve: classic Space Invaders exponential ramp as count drops from 55 -> 1
+    const ratio = aliveInvaders.length / 55;
+    const waveSpeedMult = Math.max(0.45, 1 - (state.wave - 1) * 0.08);
+    formation.stepInterval = Math.max(0.055, (0.06 + ratio * 0.62) * waveSpeedMult);
+
+    formation.stepTimer += dt;
+    if (formation.stepTimer >= formation.stepInterval) {
+        formation.stepTimer = 0;
+        formation.animFrame = 1 - formation.animFrame;
+        AudioEngine.marchStep();
+
+        const stepX = aliveInvaders.length <= 5 ? 14 : 10;
+        let hitEdge = false;
+        for (const inv of aliveInvaders) {
+            const nextX = inv.x + formation.dir * stepX;
+            if (nextX < 28 || nextX > LOGICAL_W - 28) {
+                hitEdge = true;
+                break;
+            }
+        }
+
+        if (hitEdge) {
+            formation.dir *= -1;
+            for (const inv of aliveInvaders) {
+                inv.y += 20;
+                // Invaders chewing through bunkers if they descend that low
+                if (inv.y + 12 >= 556) {
+                    for (const b of bunkers) erodeBunker(b, inv.x, inv.y + 10, 18);
+                }
+                // Invasion Game Over check
+                if (inv.y + 12 >= PLAYER_Y - 12) {
+                    triggerGameOver('INVADERS REACHED EARTH');
+                    return;
+                }
+            }
+        } else {
+            for (const inv of aliveInvaders) {
+                inv.x += formation.dir * stepX;
+            }
+        }
+    }
+
+    // 3. Invader Shooting (Bottom-most alive invader in random columns)
+    formation.enemyFireTimer -= dt;
+    if (formation.enemyFireTimer <= 0) {
+        const bottomByCol = {};
+        for (const inv of aliveInvaders) {
+            if (!bottomByCol[inv.col] || inv.row > bottomByCol[inv.col].row) {
+                bottomByCol[inv.col] = inv;
+            }
+        }
+        const shooters = Object.values(bottomByCol);
+        if (shooters.length > 0) {
+            const shooter = shooters[Math.floor(Math.random() * shooters.length)];
+            enemyBullets.push({
+                x: shooter.x,
+                y: shooter.y + 14,
+                vy: 230 + state.wave * 18,
+                zigPhase: Math.random() * 6
+            });
+        }
+        const minCadence = Math.max(0.28, 0.95 - state.wave * 0.08);
+        formation.enemyFireTimer = minCadence + Math.random() * 0.65;
+    }
+
+    // 4. Mystery UFO & Secret Gold UFO
+    if (!ufo) {
+        ufoSpawnTimer -= dt;
+        if (ufoSpawnTimer <= 0) {
+            const fromLeft = Math.random() < 0.5;
+            // 35% chance to be a shimmering GOLD UFO (guaranteed Secret Gold Life Wingman!)
+            const isGold = Math.random() < 0.35;
+            ufo = {
+                x: fromLeft ? -30 : LOGICAL_W + 30,
+                y: 44,
+                vx: (fromLeft ? 1 : -1) * (isGold ? 155 : 125),
+                w: 48,
+                h: 21,
+                isGold
+            };
+            ufoSpawnTimer = Math.max(12, 20 - state.wave * 0.6) + Math.random() * 6;
+        }
+    } else {
+        ufo.x += ufo.vx * dt;
+        ufoSoundTimer -= dt;
+        if (ufoSoundTimer <= 0) {
+            AudioEngine.ufoPulse();
+            ufoSoundTimer = 0.22;
+        }
+        if (ufo.x < -50 || ufo.x > LOGICAL_W + 50) {
+            ufo = null;
+        }
+    }
+
+    // 5. Player Bullets Update & Collisions
+    for (let i = playerBullets.length - 1; i >= 0; i--) {
+        const b = playerBullets[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        if (b.y < 10 || b.x < 0 || b.x > LOGICAL_W) {
+            playerBullets.splice(i, 1);
+            continue;
+        }
+
+        // Hit Bunker
+        if (checkBulletVsBunkers(b.x, b.y, 7)) {
+            playerBullets.splice(i, 1);
+            continue;
+        }
+
+        // Hit UFO
+        if (ufo && Math.abs(b.x - ufo.x) < ufo.w / 2 + 4 && Math.abs(b.y - ufo.y) < ufo.h / 2 + 6) {
+            const ufoPts = ufo.isGold ? 1500 : [500, 750, 1000, 1500][Math.floor(Math.random() * 4)];
+            AudioEngine.ufoDie();
+            spawnParticles(ufo.x, ufo.y, ufo.isGold ? '#ffd700' : '#ff3333', 24);
+            addScore(ufoPts, ufo.x, ufo.y, ufo.isGold ? '#ffd700' : '#ff5555');
+
+            if (ufo.isGold) {
+                spawnPowerUp(ufo.x, ufo.y, 'wingman');
+            } else if (Math.random() < 0.55) {
+                spawnPowerUp(ufo.x, ufo.y);
+            }
+
+            ufo = null;
+            playerBullets.splice(i, 1);
+            continue;
+        }
+
+        // Hit Invader
+        let hitInvader = false;
+        for (const inv of aliveInvaders) {
+            if (Math.abs(b.x - inv.x) < inv.w / 2 + 3 && Math.abs(b.y - inv.y) < inv.h / 2 + 5) {
+                inv.alive = false;
+                hitInvader = true;
+                state.killsThisWave++;
+                state.totalKills++;
+                AudioEngine.invaderDie();
+                spawnParticles(inv.x, inv.y, inv.color, 12);
+                addScore(inv.points, inv.x, inv.y, inv.color);
+
+                // Occasional power-up drop from invaders (guaranteed Gold Wingman every 35th kill if unlucky with UFOs)
+                if (state.totalKills % 35 === 0) {
+                    spawnPowerUp(inv.x, inv.y, 'wingman');
+                } else if (Math.random() < 0.055) {
+                    spawnPowerUp(inv.x, inv.y);
+                }
+                break;
+            }
+        }
+        if (hitInvader) {
+            playerBullets.splice(i, 1);
+        }
+    }
+
+    // 6. Enemy Bullets Update & Collisions
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const eb = enemyBullets[i];
+        eb.y += eb.vy * dt;
+        eb.zigPhase += dt * 18;
+
+        if (eb.y >= GROUND_Y) {
+            spawnParticles(eb.x, GROUND_Y, '#39ff14', 4);
+            enemyBullets.splice(i, 1);
+            continue;
+        }
+
+        // Hit Bunker
+        if (checkBulletVsBunkers(eb.x, eb.y, 10)) {
+            enemyBullets.splice(i, 1);
+            continue;
+        }
+
+        // Hit Player
+        if (player.respawnTimer <= 0 &&
+            Math.abs(eb.x - player.x) < player.w / 2 &&
+            Math.abs(eb.y - player.y) < player.h / 2 + 2) {
+            enemyBullets.splice(i, 1);
+            damagePlayer();
+            continue;
+        }
+    }
+
+    // 7. Power-Ups Collection
+    for (let i = powerups.length - 1; i >= 0; i--) {
+        const p = powerups[i];
+        p.y += p.vy * dt;
+
+        if (p.y >= GROUND_Y) {
+            powerups.splice(i, 1);
+            continue;
+        }
+
+        if (player.respawnTimer <= 0 &&
+            Math.abs(p.x - player.x) < 26 &&
+            Math.abs(p.y - player.y) < 24) {
+            AudioEngine.powerup();
+            addFloatText(p.x, p.y - 16, p.name, p.color, 10);
+            spawnParticles(p.x, p.y, p.color, 16);
+
+            if (p.type === 'wingman') {
+                player.wingmanStock++;
+            } else if (p.type === 'rapid') {
+                player.rapidTimer = 10.0;
+            } else if (p.type === 'spread') {
+                player.spreadTimer = 10.0;
+            } else if (p.type === 'bunker') {
+                createBunkers();
+            }
+
+            powerups.splice(i, 1);
+            updateHUD();
+        }
+    }
+
+    updateParticlesAndText(dt);
+}
+
+function updateParticlesAndText(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i];
+        ft.y -= 28 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) floatTexts.splice(i, 1);
+    }
+}
+
+// --- Render Loop ---
+function draw() {
+    ctx.save();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Subtle impact shake
+    if (state.screenShake > 0) {
+        const mag = state.screenShake * 14;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    // Background Stars
+    for (const s of stars) {
+        ctx.fillStyle = `rgba(255,255,255,${s.alpha})`;
+        ctx.fillRect(s.x, s.y, s.size, s.size);
+    }
+
+    // Destructible Pixel Bunkers
+    ctx.fillStyle = '#39ff14';
+    for (const b of bunkers) {
+        for (let r = 0; r < b.rows; r++) {
+            for (let c = 0; c < b.cols; c++) {
+                if (b.grid[r][c] === 1) {
+                    ctx.fillRect(b.x + c * b.blockSize, b.y + r * b.blockSize, b.blockSize, b.blockSize);
+                }
+            }
+        }
+    }
+
+    // Mystery / Gold UFO
+    if (ufo) {
+        const ufoColor = ufo.isGold ? '#ffd700' : '#ff3333';
+        ctx.shadowBlur = ufo.isGold ? 14 : 8;
+        ctx.shadowColor = ufoColor;
+        drawBitmap(SPRITES.ufo, ufo.x, ufo.y, 3, ufoColor);
+        ctx.shadowBlur = 0;
+    }
+
+    // Invader Formation
+    for (const inv of invaders) {
+        if (!inv.alive) continue;
+        drawBitmap(SPRITES[inv.type][formation.animFrame], inv.x, inv.y, 2.7, inv.color);
+    }
+
+    // Power-Ups
+    for (const p of powerups) {
+        ctx.save();
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = p.color;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 11px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.label, p.x + 0.5, p.y + 1);
+        ctx.restore();
+    }
+
+    // Player & Active Gold Life Wingman
+    if (player.respawnTimer <= 0) {
+        const blink = player.invulnTimer > 0 && Math.floor(performance.now() / 80) % 2 === 0;
+        if (!blink) {
+            // Gold Shield Ring around Player when Wingman Shield is active
+            if (player.wingman && player.wingman.shieldHits > 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, 26, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            drawBitmap(SPRITES.player, player.x, player.y, 3, '#39ff14');
+        }
+
+        if (player.wingman) {
+            const wm = player.wingman;
+            ctx.save();
+            ctx.shadowBlur = 14;
+            ctx.shadowColor = '#ffd700';
+            drawBitmap(SPRITES.wingman, wm.x, wm.y, 2.8, '#ffd700');
+            ctx.restore();
+        }
+    }
+
+    // Player Bullets
+    for (const b of playerBullets) {
+        ctx.fillStyle = b.color;
+        ctx.fillRect(b.x - 2, b.y - 7, 4, 14);
+    }
+
+    // Enemy Zig-Zag Lightning Bolts
+    for (const eb of enemyBullets) {
+        ctx.strokeStyle = '#ff5555';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        const zig = Math.sin(eb.zigPhase) * 3.5;
+        ctx.moveTo(eb.x - zig, eb.y - 7);
+        ctx.lineTo(eb.x + zig, eb.y);
+        ctx.lineTo(eb.x - zig, eb.y + 7);
+        ctx.stroke();
+    }
+
+    // Particles
+    for (const pt of particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating Score / Event Text
+    ctx.textAlign = 'center';
+    for (const ft of floatTexts) {
+        ctx.globalAlpha = Math.min(1, ft.life);
+        ctx.fillStyle = ft.color;
+        ctx.font = `${ft.size}px "Press Start 2P", monospace`;
+        ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Classic OG Space Invaders Bottom Ground Line & Lives Reserve Bar
+    ctx.fillStyle = '#39ff14';
+    ctx.fillRect(16, GROUND_Y, LOGICAL_W - 32, 3);
+
+    // Lives Count & Reserve Ship Icons (Bottom Left)
+    ctx.fillStyle = '#fff';
+    ctx.font = '13px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(String(state.lives), 22, GROUND_Y + 32);
+
+    const iconsToDraw = Math.min(6, Math.max(0, state.lives - 1));
+    for (let i = 0; i < iconsToDraw; i++) {
+        drawBitmap(SPRITES.player, 68 + i * 38, GROUND_Y + 26, 2, '#39ff14');
+    }
+
+    // Gold Wingman Stock Icons (Bottom Right)
+    if (player.wingmanStock > 0) {
+        ctx.fillStyle = '#ffd700';
+        ctx.font = '10px "Press Start 2P", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`WINGMAN x${player.wingmanStock}`, LOGICAL_W - 22, GROUND_Y + 31);
+    }
+
+    ctx.restore();
+}
+
+// --- Main Animation Loop ---
+function gameLoop(timestamp) {
+    if (!state.lastTime) state.lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - state.lastTime) / 1000);
+    state.lastTime = timestamp;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// --- Keyboard Controls (Primary) ---
+window.addEventListener('keydown', (e) => {
+    if (['ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+    }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'Space') keys.fire = true;
+
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+        launchGoldWingman();
+    }
+
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (state.mode === 'playing') {
+            state.mode = 'paused';
+            pauseOverlay.classList.remove('hidden');
+        } else if (state.mode === 'paused') {
+            state.mode = 'playing';
+            pauseOverlay.classList.add('hidden');
+        }
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'Space') keys.fire = false;
+});
+
+// --- Touchscreen Controls (Secondary) ---
+function bindHoldButton(el, prop) {
+    const down = (e) => {
+        e.preventDefault();
+        AudioEngine.init();
+        touchState[prop] = true;
+        el.classList.add('pressed');
+    };
+    const up = (e) => {
+        e.preventDefault();
+        touchState[prop] = false;
+        el.classList.remove('pressed');
+    };
+    el.addEventListener('touchstart', down, { passive: false });
+    el.addEventListener('touchend', up, { passive: false });
+    el.addEventListener('touchcancel', up, { passive: false });
+    el.addEventListener('mousedown', down);
+    window.addEventListener('mouseup', () => {
+        touchState[prop] = false;
+        el.classList.remove('pressed');
+    });
+}
+
+bindHoldButton(btnLeft, 'left');
+bindHoldButton(btnRight, 'right');
+bindHoldButton(btnFire, 'fire');
+
+// Dedicated Gold Wingman Touchscreen Launch Button
+btnWingmanTouch.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    AudioEngine.init();
+    launchGoldWingman();
+}, { passive: false });
+
+btnWingmanTouch.addEventListener('click', (e) => {
+    e.preventDefault();
+    AudioEngine.init();
+    launchGoldWingman();
+});
+
+btnWingmanPC.addEventListener('click', () => {
+    AudioEngine.init();
+    launchGoldWingman();
+});
+
+// Direct Canvas Touch Dragging (Move + Auto-Fire while dragging on playfield)
+function updateDragX(touch) {
+    const rect = canvas.getBoundingClientRect();
+    const relX = (touch.clientX - rect.left) / rect.width;
+    touchState.dragX = relX * LOGICAL_W;
+}
+
+canvas.addEventListener('touchstart', (e) => {
+    if (state.mode !== 'playing') return;
+    e.preventDefault();
+    AudioEngine.init();
+    touchState.dragging = true;
+    updateDragX(e.changedTouches[0]);
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+    if (state.mode !== 'playing') return;
+    e.preventDefault();
+    touchState.dragging = true;
+    updateDragX(e.changedTouches[0]);
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+    if (e.touches.length === 0) {
+        touchState.dragging = false;
+        touchState.dragX = null;
+    }
+}, { passive: false });
+
+// --- UI Button Wiring ---
+document.getElementById('btn-start').addEventListener('click', startNewGame);
+document.getElementById('btn-restart').addEventListener('click', startNewGame);
+document.getElementById('btn-resume').addEventListener('click', () => {
+    state.mode = 'playing';
+    pauseOverlay.classList.add('hidden');
+});
+
+// --- Boot ---
+window.onload = () => {
+    resizeCanvasDisplay();
+    hiScoreValEl.textContent = String(highScore).padStart(5, '0');
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
